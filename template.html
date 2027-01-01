@@ -17,7 +17,7 @@
 * { box-sizing:border-box; }
 html, body { margin:0; height:100%; }
 body { background:var(--ink); color:var(--bone); font:16px/1.5 "Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif; }
-#app { --cell:min(calc((100vw - 32px) / 7), calc((100dvh - 270px) / 9), 68px); width:calc(var(--cell) * 7); min-width:288px; margin:0 auto; padding:12px 0 calc(12px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:10px; }
+#app { --cell:min(calc((100vw - 32px) / 7), calc((100dvh - 212px) / 9), 68px); width:calc(var(--cell) * 7); min-width:288px; margin:0 auto; padding:12px 0 calc(12px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:10px; }
 button { font:inherit; color:inherit; background:var(--panel); border:1px solid var(--line); border-radius:8px; min-height:44px; padding:0 12px; cursor:pointer; touch-action:manipulation; }
 button:hover:not(:disabled) { border-color:var(--muted); }
 button:focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
@@ -54,14 +54,7 @@ dialog li i .badge { --size:24px; right:8px; top:0; }
 .fx.cold { background:#0b0e1c; }
 @keyframes fx { from { opacity:.9; } to { opacity:0; } }
 .actions button { flex:1; padding:0 4px; font-size:15px; white-space:nowrap; }
-#info { min-height:56px; display:grid; align-items:center; }
-#tip { margin:0; font-size:15px; text-align:center; }
-#tip:empty { display:none; }
-#kinds { display:flex; gap:8px; justify-content:center; }
-#kinds[hidden] { display:none; }
-#kinds button { flex:0 1 140px; min-height:56px; padding:3px 2px; font-size:13px; line-height:1.3; white-space:nowrap; }
-#kinds span { display:flex; justify-content:center; gap:6px; }
-#kinds svg { width:28px; height:28px; }
+#tip { min-height:24px; margin:0; font-size:15px; text-align:center; }
 dialog { background:var(--panel); color:var(--bone); border:1px solid var(--line); border-radius:12px; padding:20px; width:min(400px, calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; }
 dialog::backdrop { background:rgba(9,11,24,.72); }
 dialog h2 { margin:0 0 8px; font-size:22px; }
@@ -101,7 +94,7 @@ dialog h3 { margin:16px 0 8px; font-size:16px; }
     <button id="freeze"></button>
     <button id="retry">重來</button>
   </div>
-  <div id="info"><div id="kinds"></div><p id="tip" aria-live="polite"></p></div>
+  <p id="tip" aria-live="polite"></p>
 </main>
 <dialog id="dlg"></dialog>
 <script>
@@ -267,14 +260,11 @@ function load(i) {
   pieces.hero = add('piece', lv.start, ART.hero);
   $('name').textContent = i === TODAY ? `每日一關 ${dayLabel(day)}` : `練習第 ${i + 1} 關`;
   $('rate').textContent = i === TODAY ? '' : HINTS[i];
-  $('kinds').innerHTML = [...new Set(lv.ms.map(m => m.t))].map(t =>
-    `<button aria-label="${KINDS[t].name}：${KINDS[t].move}，${KINDS[t].hit}"><span>${ART[t]}${KINDS[t].range}</span>${KINDS[t].move}</button>`).join('');
   say('');
   draw(state);
 }
 
-// 訊息暫時蓋住家電說明，下一步就換回來
-function say(text) { $('tip').textContent = text; $('kinds').hidden = !!text; }
+const say = text => { $('tip').textContent = text; };
 
 // 幾步後會動：1＝下一步。mid 是玩家剛走完、家電還沒動的畫面，當機的那一步要先扣掉
 function countdown(m, mid) {
@@ -449,7 +439,6 @@ $('dlg').addEventListener('click', e => {
 $('dlg').addEventListener('close', () => { if (state.over && !busy) setTimeout(() => { if (state.over && !$('dlg').open) load(index); }); });
 $('menu').onclick = levels;
 $('help').onclick = rules;
-$('kinds').onclick = e => { if (e.target.closest('button')) rules(); };
 $('retry').onclick = () => load(index);
 $('wait').onclick = () => play(WAIT);
 $('freeze').onclick = () => play(FREEZE);
