@@ -17,7 +17,7 @@
 * { box-sizing:border-box; }
 html, body { margin:0; height:100%; }
 body { background:var(--ink); color:var(--bone); font:16px/1.5 "Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif; }
-#app { --cell:min(calc((100vw - 32px) / 7), calc((100dvh - 262px) / 9), 68px); width:calc(var(--cell) * 7); min-width:288px; margin:0 auto; padding:12px 0 calc(12px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:10px; }
+#app { --cell:min(calc((100vw - 32px) / 7), calc((100dvh - 270px) / 9), 68px); width:calc(var(--cell) * 7); min-width:288px; margin:0 auto; padding:12px 0 calc(12px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:10px; }
 button { font:inherit; color:inherit; background:var(--panel); border:1px solid var(--line); border-radius:8px; min-height:44px; padding:0 12px; cursor:pointer; touch-action:manipulation; }
 button:hover:not(:disabled) { border-color:var(--muted); }
 button:focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
@@ -49,7 +49,14 @@ header button { width:44px; padding:0; }
 .fx.cold { background:#0b0e1c; }
 @keyframes fx { from { opacity:.9; } to { opacity:0; } }
 .actions button { flex:1; padding:0 4px; font-size:15px; white-space:nowrap; }
-#tip { min-height:48px; margin:0; font-size:15px; color:var(--muted); text-align:center; text-wrap:pretty; }
+#info { min-height:56px; display:grid; align-items:center; }
+#tip { margin:0; font-size:15px; text-align:center; }
+#tip:empty { display:none; }
+#kinds { display:flex; gap:8px; justify-content:center; }
+#kinds[hidden] { display:none; }
+#kinds button { flex:0 1 140px; min-height:56px; padding:3px 2px; font-size:13px; line-height:1.3; white-space:nowrap; }
+#kinds span { display:flex; justify-content:center; gap:6px; }
+#kinds svg { width:28px; height:28px; }
 dialog { background:var(--panel); color:var(--bone); border:1px solid var(--line); border-radius:12px; padding:20px; width:min(400px, calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; }
 dialog::backdrop { background:rgba(9,11,24,.72); }
 dialog h2 { margin:0 0 8px; font-size:22px; }
@@ -57,6 +64,11 @@ dialog p { margin:0 0 12px; }
 dialog ul { list-style:none; margin:0 0 16px; padding:0; display:grid; gap:10px; }
 dialog li { display:flex; gap:10px; align-items:center; }
 dialog li svg { flex:0 0 40px; height:40px; background:var(--floor); border-radius:6px; }
+dialog li span { flex:1; line-height:1.35; }
+dialog li b { display:block; }
+.items { display:flex; justify-content:space-between; gap:4px; margin:0 0 16px; font-size:14px; }
+.items span { display:flex; align-items:center; gap:4px; }
+.items svg { width:26px; height:26px; }
 .stack { display:grid; gap:8px; }
 .more { display:flex; align-items:center; justify-content:center; min-height:44px; color:var(--bone); text-underline-offset:4px; }
 .more:focus-visible { outline:3px solid var(--gold); border-radius:8px; }
@@ -65,8 +77,6 @@ dialog li svg { flex:0 0 40px; height:40px; background:var(--floor); border-radi
 .levels small { display:block; font-size:12px; letter-spacing:1px; min-height:15px; }
 .score { font-size:30px; letter-spacing:6px; color:var(--gold); line-height:1.2; }
 .card { white-space:pre-line; background:var(--ink); border-radius:8px; padding:10px 12px; margin:0 0 12px; user-select:text; -webkit-user-select:text; }
-.sub { color:var(--muted); font-size:14px; }
-dialog p.sub { margin:12px 0 0; }
 dialog h3 { margin:16px 0 8px; font-size:16px; }
 @media (prefers-reduced-motion:reduce) { .piece { transition:none; } .fx { animation-duration:.01s; } }
 </style>
@@ -86,7 +96,7 @@ dialog h3 { margin:16px 0 8px; font-size:16px; }
     <button id="freeze"></button>
     <button id="retry">重來</button>
   </div>
-  <p id="tip" aria-live="polite"></p>
+  <div id="info"><div id="kinds"></div><p id="tip" aria-live="polite"></p></div>
 </main>
 <dialog id="dlg"></dialog>
 <script>
@@ -111,24 +121,20 @@ const ART = {
   heart: svg('<path d="M6 14v16c0 4 28 4 28 0V14z" fill="#d4526a" stroke="#1b2036" stroke-width="2"/><ellipse cx="20" cy="14" rx="14" ry="5" fill="#d9dde6" stroke="#1b2036" stroke-width="2"/><path d="M12 25c3-4 8-4 11 0-3 4-8 4-11 0zM23 25l5-3v6z" fill="#fff1dc"/>'),
   hp: svg('<path d="M20 34C4 22 6 8 14 8c4 0 6 4 6 4s2-4 6-4c8 0 10 14-6 26z" fill="#ff6b6b"/>'),
 };
-const ABOUT = {
-  slime: '掃地機器人：每兩回合走一步。',
-  hound: '吸塵器：每回合追你一步。',
-  archer: '噴水瓶：不會走，同一直線就瞄準你。',
-  golem: '洗衣機：走得慢，一震就打到四面。',
+// 攻擊範圍圖：灰格是家電，紅格是會打到的地方
+const range = (...cells) => svg([0, 1, 2].flatMap(y => [0, 1, 2].map(x =>
+  `<rect x="${2 + x * 12.5}" y="${2 + y * 12.5}" width="11" height="11" fill="${cells.includes(y * 3 + x) ? '#c8321f' : '#aab3ca'}"/>`)).join(''));
+const at = (shape, x, y) => shape.replace('</svg>', `<circle cx="${7.5 + x * 12.5}" cy="${7.5 + y * 12.5}" r="4.5" fill="#1b2036"/></svg>`);
+const KINDS = {
+  slime: { name: '掃地機器人', move: '走一步停一步', hit: '打一格', range: at(range(5), 1, 1) },
+  hound: { name: '吸塵器', move: '每步都追你', hit: '打一格', range: at(range(5), 1, 1) },
+  archer: { name: '噴水瓶', move: '不會走', hit: '噴整條線', range: at(range(4, 5), 0, 1) },
+  golem: { name: '洗衣機', move: '走一步停一步', hit: '打四面', range: at(range(1, 3, 5, 7), 1, 1) },
 };
-const INTRO = [
-  '拿鑰匙、溜出貓門。撞家電會把它推開一格，推下樓梯就解決了。',
-  '紅色斜線是家電下一步要打的格子，離開就不會受傷。',
-  '噴水瓶會噴一直線。讓別的家電站進紅線，就會被噴到短路。',
-  '吸塵器跑得跟你一樣快，推去撞牆會當機。貓草讓你暴衝兩格，越過樓梯口和家電。',
-  '吸塵器追你時，試著把它引進噴水瓶的紅線。',
-  '洗衣機會震到四面。推它下樓，或引噴水瓶噴它。',
-  '拉下電閘會停電，所有家電停住，紅色攻擊也會取消。',
-  '被包圍時，先看哪一格沒有紅線。',
-  '受傷後才吃得下罐罐，不急著拿。',
-  '最後一關。先想好撿小魚乾的順序再動。',
-];
+const RED = svg('<defs><pattern id="red" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0h9v9H0z" fill="#dd9a98"/><path d="M0 0h5v9H0z" fill="#cc4a3a"/></pattern></defs><path d="M0 0h40v40H0z" fill="url(#red)"/>');
+const STAIRS = svg('<path d="M0 0h40v40H0z" fill="#0b0809"/><path d="M0 0h40v8H0z" fill="#8a6a52"/><path d="M0 8h40v8H0z" fill="#5d4536"/><path d="M0 16h40v8H0z" fill="#3b2b24"/>');
+const HINTS = ['撞家電，推下樓梯', '離開紅格就沒事', '引別的家電進紅格', '貓草：一次衝兩格', '推去撞牆會當機',
+  '別停在洗衣機旁邊', '電閘：家電全停', '找沒有紅格的路', '罐罐：受傷才能吃', '先想好路線'];
 
 const SAVE = 'cat-maze-v1';
 let save = { best: {}, played: 0, seen: false, daily: {}, sound: true };
@@ -255,12 +261,15 @@ function load(i) {
   pieces.ms = lv.ms.map(m => add('piece', m.p, ART[m.t]));
   pieces.hero = add('piece', lv.start, ART.hero);
   $('name').textContent = i === TODAY ? `每日一關 ${dayLabel(day)}` : `練習第 ${i + 1} 關`;
-  $('rate').textContent = `新手 AI 通關率 ${(lv.rate * 100).toFixed(0)}%`;
-  $('tip').textContent = intro();
+  $('rate').textContent = i === TODAY ? '' : HINTS[i];
+  $('kinds').innerHTML = [...new Set(lv.ms.map(m => m.t))].map(t =>
+    `<button aria-label="${KINDS[t].name}：${KINDS[t].move}，${KINDS[t].hit}"><span>${ART[t]}${KINDS[t].range}</span>${KINDS[t].move}</button>`).join('');
+  say('');
   draw(state);
 }
 
-const intro = () => index === TODAY ? '每天一關，星期一最簡單，星期日最難。' : INTRO[index];
+// 訊息暫時蓋住家電說明，下一步就換回來
+function say(text) { $('tip').textContent = text; $('kinds').hidden = !!text; }
 
 function draw(s) {
   place(pieces.hero, s.p);
@@ -272,7 +281,7 @@ function draw(s) {
   s.ms.forEach((m, i) => {
     place(pieces.ms[i], m.p);
     pieces.ms[i].classList.toggle('gone', !m.alive);
-    pieces.ms[i].innerHTML = ART[m.t] + (m.alive && m.stun ? '<span class="badge">當機</span>' : '');
+    pieces.ms[i].innerHTML = ART[m.t] + (!m.alive ? '' : m.stun ? '<span class="badge">當機</span>' : m.cd && m.prep < 0 ? '<span class="badge">停</span>' : '');
     Engine.threat(lv, s, m).forEach(p => hot.add(p));
   });
   pieces.cells.forEach((el, p) => { el.classList.toggle('hot', hot.has(p)); el.classList.remove('reach'); });
@@ -305,9 +314,10 @@ async function play(a) {
   if (state.over) return;
   if (busy) { queued = a; return; }
   if (!Engine.legal(lv, state, a)) {
-    if (a >= DASH && a < FREEZE) $('tip').textContent = '那個方向衝不過去，金框才是能落腳的格子。';
+    if (a >= DASH && a < FREEZE) say('只能衝到金框');
     return;
   }
+  say('');
   const mine = run;
   if (index === TODAY && !demo && state.turn === 0) {
     const r = record(day);
@@ -334,40 +344,33 @@ function input(d) { if (!demo) play(dashing ? DASH + d : d); }
 
 function finish() {
   if (demo) {
-    return show(`<h2>AI 示範結束</h2><p>AI 用 ${par(lv)} 步拿到全部小魚乾。</p><div class="stack"><button class="primary" data-go="retry">換我試試</button></div>`);
+    return show(`<h2>示範結束</h2><div class="stack"><button class="primary" data-go="retry">換我試試</button></div>`);
   }
   save.played++;
   const n = stars(lv, state), won = state.over > 0, last = index === LEVELS.length - 1;
   if (index === TODAY) return finishDaily(n, won);
   if (won) save.best[index] = Math.max(save.best[index] || 0, n);
   persist();
-  const beat = won && state.gems === 7 && state.turn <= par(lv);
-  const note = !won ? '看一下 AI 怎麼走，或直接再來一次。'
-    : beat ? `你追平了 AI 的 ${par(lv)} 步！`
-    : state.gems !== 7 ? '拿齊三條小魚乾可以多一顆星。'
-    : state.turn > goal(lv) ? `在 ${goal(lv)} 步內完成可以多一顆星。`
-    : `AI 找到的最短走法是 ${par(lv)} 步。`;
   show(`<h2>${won ? '溜出去了！' : '被家電打敗了'}</h2>${won ? `<div class="score" aria-label="${n} 顆星">${starText(n)}</div>` : ''}
-    <p>${state.turn} 步。${note}</p>
+    <p>${result(won)}</p>
     <div class="stack">${won ? `<button class="primary" data-go="${last ? 'today' : 'next'}">${last ? '玩今天的關卡' : '下一關'}</button>` : ''}
     <button ${won ? '' : 'class="primary"'} data-go="retry">再來一次</button>
-    <button data-go="demo">看 AI 怎麼走</button></div>
-    <p class="sub">你已經玩了 ${save.played} 局</p>`);
+    <button data-go="demo">看示範</button></div>`);
 }
+
+const result = won => `${state.turn} 步${!won ? '' : state.gems !== 7 ? '，小魚乾沒拿齊' : state.turn > goal(lv) ? `，目標 ${goal(lv)} 步` : ''}`;
 
 function finishDaily(n, won) {
   const r = record(day), log = [...r.log.slice(0, -1), n];
   const better = won && (!r.best || n > r.best.stars || (n === r.best.stars && state.turn < r.best.steps));
   setRecord(day, { ...r, log, best: better ? { stars: n, steps: state.turn, at: log.length } : r.best });
   const { best, peek } = record(day);
-  const warn = !best && peek === null ? '（會記在成績上）' : '';
-  if (!won) return show(`<h2>被家電打敗了</h2><p>第 ${log.length} 次挑戰，撐了 ${state.turn} 步。${best ? '今天已經過關，成績不受影響。' : ''}</p>
-    <div class="stack"><button class="primary" data-go="retry">再來一次</button><button data-go="demo">看 AI 怎麼走${warn}</button></div>`);
-  const note = n === 3 ? '' : state.gems !== 7 ? '拿齊三條小魚乾可以多一顆星。' : `在 ${goal(lv)} 步內完成可以多一顆星。`;
+  const warn = !best && peek === null ? '（會留記號）' : '';
+  if (!won) return show(`<h2>被家電打敗了</h2><p>${result(won)}</p>
+    <div class="stack"><button class="primary" data-go="retry">再來一次</button><button data-go="demo">看示範${warn}</button></div>`);
   show(`<h2>溜出去了！</h2><div class="score" aria-label="${n} 顆星">${starText(n)}</div>
-    <p>${state.turn} 步。${note}${better ? '' : '今天的最佳成績沒有變。'}</p>${shareCard()}
-    <div class="stack"><button data-go="retry">再來一次</button><button data-go="demo">看 AI 怎麼走</button></div>
-    <p class="sub">下一關在午夜 12 點開放。</p>`);
+    <p>${result(won)}</p>${shareCard()}
+    <div class="stack"><button data-go="retry">再來一次</button><button data-go="demo">看示範</button></div>`);
 }
 const shareCard = () => `<div class="card" id="card">${shareText(day)}</div><div class="stack" style="margin-bottom:8px"><button class="primary" data-share>分享成績</button></div>`;
 async function share(button) {
@@ -387,7 +390,7 @@ async function watch() {
   load(index);
   if (index === TODAY && record(day).peek === null) { const r = record(day); setRecord(day, { ...r, peek: r.log.length }); }
   demo = true; draw(state);
-  $('tip').textContent = `AI 示範中，共 ${par(lv)} 步。`;
+  $('rate').textContent = `示範中，共 ${par(lv)} 步`;
   const mine = run;
   for (const a of lv.solution) {
     await wait(330);
@@ -397,23 +400,22 @@ async function watch() {
 }
 
 function show(html) { $('dlg').innerHTML = html; if (!$('dlg').open) $('dlg').showModal(); }
-const row = (art, text) => `<li>${ART[art]}<span>${text}</span></li>`;
+const row = (left, text, right = '') => `<li>${left}<span>${text}</span>${right}</li>`;
 function rules() {
   const first = !save.seen;
   save.seen = true; persist();
-  show(`<h2>半夜三點的貓</h2><p>家電都活過來了。你動一步，它們才動一步。拿到鑰匙，溜出貓門就過關。</p><ul>
-    ${row('hero', '滑動、點旁邊的格子，或按方向鍵移動。撞家電會把它推開一格。')}
-    ${row('slime', '推下樓梯就解決，推去撞牆會當機。紅色斜線是它們下一步要打的格子。')}
-    ${row('archer', '噴水瓶會把其他家電噴到短路。點家電看它的習性。')}
-    ${row('gem', '三顆星：過關、拿齊小魚乾、在目標步數內完成。')}
-    </ul><div class="stack">${first ? '<button class="primary" data-level="0">先練第 1 關</button><button data-go="today">直接玩今天的關卡</button>' : '<button class="primary" data-go="close">回到遊戲</button>'}</div>`);
+  show(`<h2>拿鑰匙，溜出貓門</h2><p>你動一步，家電才動一步。</p><ul>
+    ${Object.entries(KINDS).map(([t, k]) => row(ART[t], `<b>${k.name}</b>${k.move}，${k.hit}`, k.range)).join('')}
+    ${row(RED, '下一步打這裡，家電也會壞')}
+    ${row(STAIRS, '撞家電，推進來就解決')}</ul>
+    <div class="items"><span>${ART.dash}衝兩格</span><span>${ART.freeze}家電全停</span><span>${ART.heart}補血</span></div>
+    <div class="stack">${first ? '<button class="primary" data-level="0">先練第 1 關</button><button data-go="today">玩今天的關卡</button>' : '<button class="primary" data-go="close">知道了</button>'}</div>`);
 }
 function levels() {
-  const today = dayNumber(), { best, log } = record(today), days = streak(today);
+  const today = dayNumber(), { best } = record(today), days = streak(today);
   if (index === TODAY && day !== today) load(TODAY);
   show(`<h2>每日一關 ${dayLabel(today)}</h2>
-    <p>${best ? '今天過關了。' : log.length ? `今天挑戰了 ${log.length} 次，還沒過關。` : '今天還沒玩。'}${days ? `連續 ${days} 天過關。` : ''}</p>
-    ${best ? shareCard() : ''}<div class="stack"><button ${best ? '' : 'class="primary"'} data-go="today">${best ? '再玩今天的關卡' : '玩今天的關卡'}</button></div>
+    ${days ? `<p>連續 ${days} 天過關</p>` : ''}${best ? shareCard() : ''}<div class="stack"><button ${best ? '' : 'class="primary"'} data-go="today">${best ? '再玩今天的關卡' : '玩今天的關卡'}</button></div>
     <h3>練習關卡</h3><div class="levels">${LEVELS.map((_, i) =>
     `<button class="${i === index ? 'on' : ''}" data-level="${i}" aria-label="第 ${i + 1} 關，${save.best[i] || 0} 顆星">${i + 1}<small>${save.best[i] ? starText(save.best[i]) : ''}</small></button>`).join('')}</div>
     <div class="stack"><button data-sound>${soundText()}</button><button data-go="close">關閉</button><a class="more" href="https://playmint.pages.dev/">更多遊戲</a></div>`);
@@ -431,13 +433,14 @@ $('dlg').addEventListener('click', e => {
 $('dlg').addEventListener('close', () => { if (state.over && !busy) setTimeout(() => { if (state.over && !$('dlg').open) load(index); }); });
 $('menu').onclick = levels;
 $('help').onclick = rules;
+$('kinds').onclick = e => { if (e.target.closest('button')) rules(); };
 $('retry').onclick = () => load(index);
 $('wait').onclick = () => play(WAIT);
 $('freeze').onclick = () => play(FREEZE);
 $('dash').onclick = () => {
   if (busy || state.over) return;
   dashing = !dashing; draw(state);
-  $('tip').textContent = dashing ? '選方向，或點金框的格子。' : intro();
+  say(dashing ? '選一個金框' : '');
 };
 
 const KEYS = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3, w: 0, d: 1, s: 2, a: 3 };
@@ -447,7 +450,7 @@ addEventListener('keydown', e => {
   if (k in KEYS) { e.preventDefault(); input(KEYS[k]); }
   else if (k === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); if (!demo) play(WAIT); }
   else if (k === 'r') load(index);
-  else if (k === 'm' && !e.repeat) { toggleSound(); $('tip').textContent = soundText(); }
+  else if (k === 'm' && !e.repeat) { toggleSound(); say(soundText()); }
 });
 
 let down = null;
@@ -469,7 +472,7 @@ addEventListener('pointerup', e => {
   const d = NEXT[state.p].indexOf(p), m = Engine.monsterAt(state, p);
   if (d >= 0) input(d);
   else if (p === state.p) play(WAIT);
-  else if (m) $('tip').textContent = ABOUT[m.t];
+  else if (m) rules();
 });
 
 // 放到隔天再打開時換成新的一關；玩到一半就不打斷
