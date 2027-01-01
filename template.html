@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>半夜三點的貓</title>
+<meta name="description" content="每天一關的回合制迷宮：橘貓要在家電包圍下拿到鑰匙，溜出貓門。">
+<meta name="theme-color" content="#1b2036">
+<meta property="og:title" content="半夜三點的貓">
+<meta property="og:description" content="每天一關的回合制迷宮：家電都活過來了，帶橘貓溜出貓門。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://frobel0520.github.io/cat-maze/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 32'%3E%3Cpath d='M7 4l8 4h10l8-4v13c0 7-6 11-13 11S7 24 7 17z' fill='%23f08a24' stroke='%235a2508' stroke-width='2'/%3E%3Cellipse cx='20' cy='22' rx='6' ry='4' fill='%23fff1dc'/%3E%3Ccircle cx='14' cy='17' r='2.2' fill='%231b2036'/%3E%3Ccircle cx='26' cy='17' r='2.2' fill='%231b2036'/%3E%3Cpath d='M18 20h4l-2 2z' fill='%23d4526a'/%3E%3C/svg%3E">
+<style>
+:root { --ink:#1b2036; --panel:#2a3150; --line:#48517a; --bone:#eef0f7; --floor:#cdd4e4; --floor2:#c1c9dc; --muted:#b0b8d2; --gold:#e0a526; --danger:#c8321f; }
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; }
+body { background:var(--ink); color:var(--bone); font:16px/1.5 "Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif; }
+#app { --cell:min(calc((100vw - 32px) / 7), calc((100dvh - 262px) / 9), 68px); width:calc(var(--cell) * 7); min-width:288px; margin:0 auto; padding:12px 0 calc(12px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:10px; }
+button { font:inherit; color:inherit; background:var(--panel); border:1px solid var(--line); border-radius:8px; min-height:44px; padding:0 12px; cursor:pointer; touch-action:manipulation; }
+button:hover:not(:disabled) { border-color:var(--muted); }
+button:focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
+button:disabled { opacity:.42; cursor:default; }
+button.on, button.primary { background:var(--bone); color:var(--ink); border-color:var(--bone); font-weight:700; }
+header, .stats, .actions { display:flex; align-items:center; gap:8px; }
+header h1 { flex:1; font-size:18px; margin:0; text-align:center; line-height:1.3; }
+header h1 small { display:block; font-weight:400; font-size:13px; color:var(--muted); }
+header button { width:44px; padding:0; }
+.stats { justify-content:space-between; font-size:15px; min-height:28px; font-variant-numeric:tabular-nums; }
+.stats span { display:flex; align-items:center; gap:3px; }
+.stats svg { width:22px; height:22px; }
+.off { opacity:.25; }
+#board { position:relative; align-self:center; width:calc(var(--cell) * 7); height:calc(var(--cell) * 9); touch-action:none; user-select:none; -webkit-user-select:none; cursor:pointer; }
+.cell, .piece, .fx { position:absolute; left:0; top:0; width:var(--cell); height:var(--cell); transform:translate(calc(var(--x) * var(--cell)), calc(var(--y) * var(--cell))); }
+.cell { background:var(--floor); border:1px solid #aab3ca; }
+.cell.alt { background:var(--floor2); }
+.cell.wall { background:#4a5482; border-color:#353d63; box-shadow:inset 0 calc(var(--cell) * -.16) 0 #353d63; }
+.cell.pit { background:linear-gradient(#8a6a52 0 20%, #5d4536 20% 40%, #3b2b24 40% 60%, #1f1715 60% 80%, #0b0809 80%); border-color:#1b2036; }
+.cell.hot::after { content:""; position:absolute; inset:0; background:repeating-linear-gradient(45deg, rgba(200,50,31,.72) 0 5px, rgba(200,50,31,.3) 5px 10px); }
+.cell.reach { box-shadow:inset 0 0 0 4px var(--gold); }
+.piece { transition:transform .11s ease-out, opacity .15s; pointer-events:none; }
+.piece svg { width:100%; height:100%; display:block; }
+.piece.gone { opacity:0; }
+.piece .badge { position:absolute; right:2px; top:0; font-size:12px; font-weight:700; line-height:18px; padding:0 5px; border-radius:9px; background:var(--ink); color:var(--bone); }
+.fx { pointer-events:none; animation:fx .32s ease-out forwards; }
+.fx.hit { background:var(--danger); }
+.fx.good { border:4px solid var(--gold); }
+.fx.cold { background:#0b0e1c; }
+@keyframes fx { from { opacity:.9; } to { opacity:0; } }
+.actions button { flex:1; padding:0 4px; font-size:15px; white-space:nowrap; }
+#tip { min-height:48px; margin:0; font-size:15px; color:var(--muted); text-align:center; text-wrap:pretty; }
+dialog { background:var(--panel); color:var(--bone); border:1px solid var(--line); border-radius:12px; padding:20px; width:min(400px, calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; }
+dialog::backdrop { background:rgba(9,11,24,.72); }
+dialog h2 { margin:0 0 8px; font-size:22px; }
+dialog p { margin:0 0 12px; }
+dialog ul { list-style:none; margin:0 0 16px; padding:0; display:grid; gap:10px; }
+dialog li { display:flex; gap:10px; align-items:center; }
+dialog li svg { flex:0 0 40px; height:40px; background:var(--floor); border-radius:6px; }
+.stack { display:grid; gap:8px; }
+.more { display:flex; align-items:center; justify-content:center; min-height:44px; color:var(--bone); text-underline-offset:4px; }
+.more:focus-visible { outline:3px solid var(--gold); border-radius:8px; }
+.levels { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin-bottom:12px; }
+.levels button { padding:4px 0; line-height:1.2; }
+.levels small { display:block; font-size:12px; letter-spacing:1px; min-height:15px; }
+.score { font-size:30px; letter-spacing:6px; color:var(--gold); line-height:1.2; }
+.card { white-space:pre-line; background:var(--ink); border-radius:8px; padding:10px 12px; margin:0 0 12px; user-select:text; -webkit-user-select:text; }
+.sub { color:var(--muted); font-size:14px; }
+dialog p.sub { margin:12px 0 0; }
+dialog h3 { margin:16px 0 8px; font-size:16px; }
+@media (prefers-reduced-motion:reduce) { .piece { transition:none; } .fx { animation-duration:.01s; } }
+</style>
+</head>
+<body>
+<main id="app">
+  <header>
+    <button id="menu" aria-label="選關">☰</button>
+    <h1><span id="name"></span><small id="rate"></small></h1>
+    <button id="help" aria-label="規則">？</button>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div id="board" role="application" aria-label="家裡的棋盤，用方向鍵移動，空白鍵等待"></div>
+  <div class="actions">
+    <button id="wait">等待</button>
+    <button id="dash"></button>
+    <button id="freeze"></button>
+    <button id="retry">重來</button>
+  </div>
+  <p id="tip" aria-live="polite"></p>
+</main>
+<dialog id="dlg"></dialog>
+<script>
+/*ENGINE*/
+/*LEVELS*/
+/*DAILY*/
+const { W, N, NEXT, WAIT, DASH, FREEZE, MAX_HP } = Engine;
+const $ = id => document.getElementById(id);
+const svg = body => `<svg viewBox="0 0 40 40" aria-hidden="true">${body}</svg>`;
+const ART = {
+  hero: svg('<path d="M30 33c7 0 8-7 5-11" fill="none" stroke="#5a2508" stroke-width="6" stroke-linecap="round"/><path d="M30 33c7 0 8-7 5-11" fill="none" stroke="#f08a24" stroke-width="3" stroke-linecap="round"/><path d="M10 37c-1-9 3-14 10-14s11 5 10 14z" fill="#f08a24" stroke="#5a2508" stroke-width="2"/><path d="M15 37c0-6 2-9 5-9s5 3 5 9z" fill="#fff1dc"/><path d="M7 4l8 4h10l8-4v13c0 7-6 11-13 11S7 24 7 17z" fill="#f08a24" stroke="#5a2508" stroke-width="2" stroke-linejoin="round"/><path d="M20 8v6M15 9l1 4M25 9l-1 4" stroke="#b4510c" stroke-width="2" stroke-linecap="round"/><ellipse cx="20" cy="22" rx="6" ry="4" fill="#fff1dc"/><circle cx="14" cy="17" r="2.2" fill="#1b2036"/><circle cx="26" cy="17" r="2.2" fill="#1b2036"/><path d="M18 20h4l-2 2z" fill="#d4526a"/><path d="M4 19l6 1M4 24l6-1M36 19l-6 1M36 24l-6-1" stroke="#5a2508" stroke-width="1"/>'),
+  slime: svg('<circle cx="20" cy="21" r="15" fill="#4a4f5c" stroke="#1b2036" stroke-width="2"/><circle cx="20" cy="21" r="10" fill="#6b7180"/><path d="M8 13a15 15 0 0 1 24 0" fill="none" stroke="#9aa1b2" stroke-width="3"/><circle cx="20" cy="17" r="3" fill="#57e08a"/><path d="M4 31l-2 4M8 34l-1 4M36 31l2 4M32 34l1 4" stroke="#1b2036" stroke-width="2"/><path d="M15 25h10" stroke="#1b2036" stroke-width="2"/>'),
+  hound: svg('<path d="M16 15C16 4 31 3 32 13v14" fill="none" stroke="#1b2036" stroke-width="5"/><path d="M16 15C16 4 31 3 32 13v14" fill="none" stroke="#8b92a5" stroke-width="2"/><path d="M26 27h12v8H26z" fill="#8b92a5" stroke="#1b2036" stroke-width="2"/><path d="M3 31c0-11 5-17 12-17s11 6 11 17z" fill="#7b3fa0" stroke="#1b2036" stroke-width="2"/><circle cx="8" cy="33" r="4" fill="#1b2036"/><circle cx="21" cy="33" r="4" fill="#1b2036"/><path d="M8 20l5 2M20 20l-4 2" stroke="#ffd75e" stroke-width="3" stroke-linecap="round"/>'),
+  archer: svg('<path d="M12 38V24c0-4 4-5 4-9h8c0 4 5 5 5 9v14z" fill="#4db2e6" stroke="#1b2036" stroke-width="2"/><path d="M13 29h15v8H13z" fill="#1f7db3"/><path d="M12 5h14l4 5h-8v5h-7v-5h-3z" fill="#f4f6fb" stroke="#1b2036" stroke-width="2" stroke-linejoin="round"/><path d="M12 10l-4 6" stroke="#1b2036" stroke-width="2.5"/><circle cx="7" cy="6" r="1.7" fill="#1f7db3"/><circle cx="4" cy="10" r="1.7" fill="#1f7db3"/><circle cx="3" cy="4" r="1.7" fill="#1f7db3"/>'),
+  golem: svg('<rect x="5" y="4" width="30" height="32" rx="3" fill="#f4f6fb" stroke="#1b2036" stroke-width="2"/><path d="M5 11h30" stroke="#1b2036" stroke-width="1.5"/><circle cx="10" cy="7.5" r="1.6" fill="#d4526a"/><path d="M23 7.5h8" stroke="#8b92a5" stroke-width="2.5"/><circle cx="20" cy="23" r="10" fill="#8b92a5" stroke="#1b2036" stroke-width="2"/><circle cx="20" cy="23" r="6.5" fill="#1f5f8a"/><path d="M14 23c3-4 5 3 12-1" fill="none" stroke="#bfe6f8" stroke-width="2"/><path d="M2 14v6M2 25v6M38 14v6M38 25v6" stroke="#1b2036" stroke-width="2"/>'),
+  gem: svg('<path d="M4 20c6-10 17-10 24 0-7 10-18 10-24 0z" fill="#a9bccb" stroke="#1b2036" stroke-width="2"/><path d="M27 20l10-7v14z" fill="#a9bccb" stroke="#1b2036" stroke-width="2" stroke-linejoin="round"/><circle cx="10" cy="18" r="1.8" fill="#1b2036"/><path d="M15 15c2 3 2 7 0 10M20 15c2 3 2 7 0 10" fill="none" stroke="#54697a" stroke-width="1.6"/>'),
+  key: svg('<circle cx="13" cy="20" r="7" fill="none" stroke="#8a5a00" stroke-width="5"/><path d="M20 20h15M29 20v7M34 20v5" stroke="#8a5a00" stroke-width="5" fill="none"/>'),
+  exit: svg('<rect x="5" y="3" width="30" height="35" rx="2" fill="#8a5a3c" stroke="#1b2036" stroke-width="2"/><path d="M11 34V22c0-5 4-8 9-8s9 3 9 8v12z" fill="#5b6178" stroke="#1b2036" stroke-width="2"/><circle cx="20" cy="24" r="2.5" fill="#1b2036"/><path d="M20 25v4" stroke="#1b2036" stroke-width="2"/>'),
+  open: svg('<rect x="5" y="3" width="30" height="35" rx="2" fill="#8a5a3c" stroke="#e0a526" stroke-width="4"/><path d="M11 34V22c0-5 4-8 9-8s9 3 9 8v12z" fill="#ffe9a3" stroke="#1b2036" stroke-width="2"/><path d="M15 26h9M21 22l4 4-4 4" fill="none" stroke="#8a5a00" stroke-width="2.5"/>'),
+  dash: svg('<path d="M20 37V16" stroke="#2c6b2f" stroke-width="3"/><path d="M20 20C10 20 7 13 8 7c8 0 12 5 12 13zM20 15c0-7 5-11 12-11 0 7-4 11-12 11zM20 31c-7 0-11-3-12-9 7 0 12 3 12 9zM20 29c0-6 5-9 12-9 0 6-5 9-12 9z" fill="#58ad4c" stroke="#2c6b2f" stroke-width="1.5"/>'),
+  freeze: svg('<rect x="8" y="3" width="24" height="34" rx="3" fill="#f4f6fb" stroke="#1b2036" stroke-width="2"/><rect x="14" y="9" width="12" height="22" rx="2" fill="#8b92a5" stroke="#1b2036" stroke-width="1.5"/><rect x="15" y="20" width="10" height="10" fill="#1b2036"/><path d="M5 35L35 5" stroke="#c8321f" stroke-width="3.5"/>'),
+  heart: svg('<path d="M6 14v16c0 4 28 4 28 0V14z" fill="#d4526a" stroke="#1b2036" stroke-width="2"/><ellipse cx="20" cy="14" rx="14" ry="5" fill="#d9dde6" stroke="#1b2036" stroke-width="2"/><path d="M12 25c3-4 8-4 11 0-3 4-8 4-11 0zM23 25l5-3v6z" fill="#fff1dc"/>'),
+  hp: svg('<path d="M20 34C4 22 6 8 14 8c4 0 6 4 6 4s2-4 6-4c8 0 10 14-6 26z" fill="#ff6b6b"/>'),
+};
+const ABOUT = {
+  slime: '掃地機器人：每兩回合走一步。',
+  hound: '吸塵器：每回合追你一步。',
+  archer: '噴水瓶：不會走，同一直線就瞄準你。',
+  golem: '洗衣機：走得慢，一震就打到四面。',
+};
+const INTRO = [
+  '拿鑰匙、溜出貓門。撞家電會把它推開一格，推下樓梯就解決了。',
+  '紅色斜線是家電下一步要打的格子，離開就不會受傷。',
+  '噴水瓶會噴一直線。讓別的家電站進紅線，就會被噴到短路。',
+  '吸塵器跑得跟你一樣快，推去撞牆會當機。貓草讓你暴衝兩格，越過樓梯口和家電。',
+  '吸塵器追你時，試著把它引進噴水瓶的紅線。',
+  '洗衣機會震到四面。推它下樓，或引噴水瓶噴它。',
+  '拉下電閘會停電，所有家電停住，紅色攻擊也會取消。',
+  '被包圍時，先看哪一格沒有紅線。',
+  '受傷後才吃得下罐罐，不急著拿。',
+  '最後一關。先想好撿小魚乾的順序再動。',
+];
+
+const SAVE = 'cat-maze-v1';
+let save = { best: {}, played: 0, seen: false, daily: {} };
+try { save = { ...save, ...JSON.parse(localStorage.getItem(SAVE)) }; } catch { /* 無法讀取紀錄時從頭開始 */ }
+const persist = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch { /* 私密模式不存檔 */ } };
+
+// 每日一關：以玩家當地日期選關。每 364 天（52 週）循環，星期與難度不會錯開。
+const TODAY = -1, DAY_MS = 864e5;
+const isoDay = n => new Date(n * DAY_MS).toISOString().slice(0, 10);
+const dayNumber = (now = new Date()) => Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / DAY_MS;
+function dailyLevel(n) {
+  const i = (n - Date.parse(DAILY.first) / DAY_MS) % DAILY.cycle;
+  return DAILY.levels[i < 0 ? i + DAILY.cycle : i];
+}
+function dayLabel(n) {
+  const d = new Date(n * DAY_MS);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}（${'日一二三四五六'[d.getUTCDay()]}）`;
+}
+// log：每次挑戰的星數（0＝沒過關或中途重來）；best.at：最佳成績是第幾次；peek：看 AI 示範時已挑戰幾次
+const record = n => save.daily[isoDay(n)] || { log: [], best: null, peek: null };
+const setRecord = (n, r) => { save.daily[isoDay(n)] = r; persist(); };
+function streak(n) {
+  let count = 0;
+  for (let d = record(n).best ? n : n - 1; record(d).best; d--) count++;
+  return count;
+}
+function shareText(n) {
+  const { log, best, peek } = record(n), days = streak(n);
+  const faces = log.slice(0, best.at).slice(-8).map(s => s === 3 ? '😻' : s ? '😺' : '🙀').join('');
+  const lines = [`半夜三點的貓 ${dayLabel(n)}`, `${starText(best.stars)} ${best.steps} 步（AI ${par(dailyLevel(n))} 步）`,
+    `第 ${best.at} 次挑戰 ${faces}${peek !== null && peek < best.at ? ' 🤖看過示範' : ''}`];
+  if (days > 1) lines.push(`連續 ${days} 天`);
+  if (location.protocol === 'https:') lines.push(location.origin + location.pathname);
+  return lines.join('\n');
+}
+
+let day = dayNumber();
+let index = TODAY, lv, state, busy = false, dashing = false, demo = false, queued = null, run = 0, pieces;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const par = l => l.solution.length;
+const goal = l => par(l) + 3;
+const stars = (l, s) => s.over < 1 ? 0 : 1 + (s.gems === 7) + (s.turn <= goal(l));
+const starText = n => '★'.repeat(n) + '☆'.repeat(3 - n);
+
+function place(el, p) { el.style.setProperty('--x', p % W); el.style.setProperty('--y', p / W | 0); }
+function add(cls, p, html = '') {
+  const el = document.createElement('div');
+  el.className = cls; el.innerHTML = html; place(el, p); $('board').append(el);
+  return el;
+}
+
+function load(i) {
+  run++; index = i;
+  if (i === TODAY) day = dayNumber();
+  lv = i === TODAY ? dailyLevel(day) : LEVELS[i];
+  state = Engine.start(lv);
+  busy = dashing = demo = false; queued = null;
+  $('board').replaceChildren();
+  pieces = { cells: [], ms: [] };
+  for (let p = 0; p < N; p++) {
+    const kind = { '#': ' wall', o: ' pit', '.': '' }[lv.map[p]];
+    pieces.cells.push(add('cell' + kind + ((p % W + (p / W | 0)) % 2 ? ' alt' : ''), p));
+  }
+  pieces.exit = add('piece', lv.exit, ART.exit);
+  pieces.key = add('piece', lv.key, ART.key);
+  pieces.gems = lv.gems.map(p => add('piece', p, ART.gem));
+  pieces.items = lv.items.map(it => add('piece', it.p, ART[it.k]));
+  pieces.ms = lv.ms.map(m => add('piece', m.p, ART[m.t]));
+  pieces.hero = add('piece', lv.start, ART.hero);
+  $('name').textContent = i === TODAY ? `每日一關 ${dayLabel(day)}` : `練習第 ${i + 1} 關`;
+  $('rate').textContent = `新手 AI 通關率 ${(lv.rate * 100).toFixed(0)}%`;
+  $('tip').textContent = intro();
+  draw(state);
+}
+
+const intro = () => index === TODAY ? '每天一關，星期一最簡單，星期日最難。' : INTRO[index];
+
+function draw(s) {
+  place(pieces.hero, s.p);
+  pieces.key.classList.toggle('gone', s.key);
+  pieces.exit.innerHTML = s.key ? ART.open : ART.exit;
+  pieces.gems.forEach((el, i) => el.classList.toggle('gone', !!(s.gems >> i & 1)));
+  pieces.items.forEach((el, i) => el.classList.toggle('gone', !!(s.items >> i & 1)));
+  const hot = new Set();
+  s.ms.forEach((m, i) => {
+    place(pieces.ms[i], m.p);
+    pieces.ms[i].classList.toggle('gone', !m.alive);
+    pieces.ms[i].innerHTML = ART[m.t] + (m.alive && m.stun ? '<span class="badge">當機</span>' : '');
+    Engine.threat(lv, s, m).forEach(p => hot.add(p));
+  });
+  pieces.cells.forEach((el, p) => { el.classList.toggle('hot', hot.has(p)); el.classList.remove('reach'); });
+  if (dashing) for (let d = 0; d < 4; d++) {
+    if (Engine.legal(lv, s, DASH + d)) pieces.cells[NEXT[NEXT[s.p][d]][d]].classList.add('reach');
+  }
+  const icon = (art, on) => art.replace('<svg', `<svg class="${on ? '' : 'off'}"`);
+  $('stats').innerHTML =
+    `<span aria-label="生命 ${s.hp}">${Array.from({ length: MAX_HP }, (_, i) => icon(ART.hp, i < s.hp)).join('')}</span>` +
+    `<span aria-label="小魚乾與鑰匙">${[0, 1, 2].map(i => icon(ART.gem, s.gems >> i & 1)).join('')}${icon(ART.key, s.key)}</span>` +
+    `<span>${s.turn}／${goal(lv)} 步</span>`;
+  $('dash').textContent = `暴衝 ×${s.dash}`; $('dash').disabled = !s.dash || demo;
+  $('dash').classList.toggle('on', dashing); $('dash').setAttribute('aria-pressed', dashing);
+  $('freeze').textContent = `停電 ×${s.freeze}`; $('freeze').disabled = !s.freeze || demo;
+  $('wait').disabled = demo;
+  $('retry').textContent = demo ? '停止' : '重來';
+}
+
+function effects(events) {
+  const flash = (cls, p) => { const el = add('fx ' + cls, p); setTimeout(() => el.remove(), 340); };
+  for (const e of events) {
+    if (e.cells) e.cells.forEach(p => flash('hit', p));
+    else if (e.k === 'get') flash('good', e.p);
+    else if (e.k === 'freeze') for (let p = 0; p < N; p++) flash('cold', p);
+  }
+}
+
+async function play(a) {
+  if (state.over) return;
+  if (busy) { queued = a; return; }
+  if (!Engine.legal(lv, state, a)) {
+    if (a >= DASH && a < FREEZE) $('tip').textContent = '那個方向衝不過去，金框才是能落腳的格子。';
+    return;
+  }
+  const mine = run;
+  if (index === TODAY && !demo && state.turn === 0) {
+    const r = record(day);
+    setRecord(day, { ...r, log: [...r.log, 0] });
+  }
+  busy = true; dashing = false;
+  let mid, midEvents;
+  const { s, ev } = Engine.step(lv, state, a, (snapshot, events) => { mid = snapshot; midEvents = events; });
+  draw(mid); effects(midEvents);
+  await wait(110);
+  if (mine !== run) return;
+  state = s; draw(s); effects(ev);
+  await wait(s.over ? 420 : 70);
+  if (mine !== run) return;
+  busy = false;
+  if (s.over) return finish();
+  if (queued !== null && !demo) { const next = queued; queued = null; play(next); }
+}
+
+function input(d) { if (!demo) play(dashing ? DASH + d : d); }
+
+function finish() {
+  if (demo) {
+    return show(`<h2>AI 示範結束</h2><p>AI 用 ${par(lv)} 步拿到全部小魚乾。</p><div class="stack"><button class="primary" data-go="retry">換我試試</button></div>`);
+  }
+  save.played++;
+  const n = stars(lv, state), won = state.over > 0, last = index === LEVELS.length - 1;
+  if (index === TODAY) return finishDaily(n, won);
+  if (won) save.best[index] = Math.max(save.best[index] || 0, n);
+  persist();
+  const beat = won && state.gems === 7 && state.turn <= par(lv);
+  const note = !won ? '看一下 AI 怎麼走，或直接再來一次。'
+    : beat ? `你追平了 AI 的 ${par(lv)} 步！`
+    : state.gems !== 7 ? '拿齊三條小魚乾可以多一顆星。'
+    : state.turn > goal(lv) ? `在 ${goal(lv)} 步內完成可以多一顆星。`
+    : `AI 找到的最短走法是 ${par(lv)} 步。`;
+  show(`<h2>${won ? '溜出去了！' : '被家電打敗了'}</h2>${won ? `<div class="score" aria-label="${n} 顆星">${starText(n)}</div>` : ''}
+    <p>${state.turn} 步。${note}</p>
+    <div class="stack">${won ? `<button class="primary" data-go="${last ? 'today' : 'next'}">${last ? '玩今天的關卡' : '下一關'}</button>` : ''}
+    <button ${won ? '' : 'class="primary"'} data-go="retry">再來一次</button>
+    <button data-go="demo">看 AI 怎麼走</button></div>
+    <p class="sub">你已經玩了 ${save.played} 局</p>`);
+}
+
+function finishDaily(n, won) {
+  const r = record(day), log = [...r.log.slice(0, -1), n];
+  const better = won && (!r.best || n > r.best.stars || (n === r.best.stars && state.turn < r.best.steps));
+  setRecord(day, { ...r, log, best: better ? { stars: n, steps: state.turn, at: log.length } : r.best });
+  const { best, peek } = record(day);
+  const warn = !best && peek === null ? '（會記在成績上）' : '';
+  if (!won) return show(`<h2>被家電打敗了</h2><p>第 ${log.length} 次挑戰，撐了 ${state.turn} 步。${best ? '今天已經過關，成績不受影響。' : ''}</p>
+    <div class="stack"><button class="primary" data-go="retry">再來一次</button><button data-go="demo">看 AI 怎麼走${warn}</button></div>`);
+  const note = n === 3 ? '' : state.gems !== 7 ? '拿齊三條小魚乾可以多一顆星。' : `在 ${goal(lv)} 步內完成可以多一顆星。`;
+  show(`<h2>溜出去了！</h2><div class="score" aria-label="${n} 顆星">${starText(n)}</div>
+    <p>${state.turn} 步。${note}${better ? '' : '今天的最佳成績沒有變。'}</p>${shareCard()}
+    <div class="stack"><button data-go="retry">再來一次</button><button data-go="demo">看 AI 怎麼走</button></div>
+    <p class="sub">下一關在午夜 12 點開放。</p>`);
+}
+const shareCard = () => `<div class="card" id="card">${shareText(day)}</div><div class="stack" style="margin-bottom:8px"><button class="primary" data-share>分享成績</button></div>`;
+async function share(button) {
+  const text = $('card').textContent;
+  try {
+    if (navigator.share && matchMedia('(pointer:coarse)').matches) return await navigator.share({ text });
+    await navigator.clipboard.writeText(text);
+    button.textContent = '已複製，貼給朋友吧';
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    getSelection().selectAllChildren($('card'));
+    button.textContent = '無法自動複製，請複製上面選取的文字';
+  }
+}
+
+async function watch() {
+  load(index);
+  if (index === TODAY && record(day).peek === null) { const r = record(day); setRecord(day, { ...r, peek: r.log.length }); }
+  demo = true; draw(state);
+  $('tip').textContent = `AI 示範中，共 ${par(lv)} 步。`;
+  const mine = run;
+  for (const a of lv.solution) {
+    await wait(330);
+    if (mine !== run) return;
+    await play(a);
+  }
+}
+
+function show(html) { $('dlg').innerHTML = html; if (!$('dlg').open) $('dlg').showModal(); }
+const row = (art, text) => `<li>${ART[art]}<span>${text}</span></li>`;
+function rules() {
+  const first = !save.seen;
+  save.seen = true; persist();
+  show(`<h2>半夜三點的貓</h2><p>家電都活過來了。你動一步，它們才動一步。拿到鑰匙，溜出貓門就過關。</p><ul>
+    ${row('hero', '滑動、點旁邊的格子，或按方向鍵移動。撞家電會把它推開一格。')}
+    ${row('slime', '推下樓梯就解決，推去撞牆會當機。紅色斜線是它們下一步要打的格子。')}
+    ${row('archer', '噴水瓶會把其他家電噴到短路。點家電看它的習性。')}
+    ${row('gem', '三顆星：過關、拿齊小魚乾、在目標步數內完成。')}
+    </ul><div class="stack">${first ? '<button class="primary" data-level="0">先練第 1 關</button><button data-go="today">直接玩今天的關卡</button>' : '<button class="primary" data-go="close">回到遊戲</button>'}</div>`);
+}
+function levels() {
+  const today = dayNumber(), { best, log } = record(today), days = streak(today);
+  if (index === TODAY && day !== today) load(TODAY);
+  show(`<h2>每日一關 ${dayLabel(today)}</h2>
+    <p>${best ? '今天過關了。' : log.length ? `今天挑戰了 ${log.length} 次，還沒過關。` : '今天還沒玩。'}${days ? `連續 ${days} 天過關。` : ''}</p>
+    ${best ? shareCard() : ''}<div class="stack"><button ${best ? '' : 'class="primary"'} data-go="today">${best ? '再玩今天的關卡' : '玩今天的關卡'}</button></div>
+    <h3>練習關卡</h3><div class="levels">${LEVELS.map((_, i) =>
+    `<button class="${i === index ? 'on' : ''}" data-level="${i}" aria-label="第 ${i + 1} 關，${save.best[i] || 0} 顆星">${i + 1}<small>${save.best[i] ? starText(save.best[i]) : ''}</small></button>`).join('')}</div>
+    <div class="stack"><button data-go="close">關閉</button><a class="more" href="https://playmint.pages.dev/">更多遊戲</a></div>`);
+}
+
+$('dlg').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if ('share' in b.dataset) return share(b);
+  $('dlg').close();
+  if (b.dataset.level) return load(+b.dataset.level);
+  ({ next: () => load(index + 1), retry: () => load(index), today: () => load(TODAY), demo: watch, close: () => {} })[b.dataset.go]();
+});
+$('dlg').addEventListener('close', () => { if (state.over && !busy) setTimeout(() => { if (state.over && !$('dlg').open) load(index); }); });
+$('menu').onclick = levels;
+$('help').onclick = rules;
+$('retry').onclick = () => load(index);
+$('wait').onclick = () => play(WAIT);
+$('freeze').onclick = () => play(FREEZE);
+$('dash').onclick = () => {
+  if (busy || state.over) return;
+  dashing = !dashing; draw(state);
+  $('tip').textContent = dashing ? '選方向，或點金框的格子。' : intro();
+};
+
+const KEYS = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3, w: 0, d: 1, s: 2, a: 3 };
+addEventListener('keydown', e => {
+  if ($('dlg').open || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (k in KEYS) { e.preventDefault(); input(KEYS[k]); }
+  else if (k === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); if (!demo) play(WAIT); }
+  else if (k === 'r') load(index);
+});
+
+let down = null;
+$('board').addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
+$('board').addEventListener('pointercancel', () => { down = null; });
+addEventListener('pointerup', e => {
+  if (!down) return;
+  const dx = e.clientX - down.x, dy = e.clientY - down.y;
+  down = null;
+  if (demo || state.over) return;
+  if (Math.hypot(dx, dy) > 22) return input(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0));
+  const box = $('board').getBoundingClientRect(), size = box.width / W;
+  const x = Math.floor((e.clientX - box.left) / size), y = Math.floor((e.clientY - box.top) / size), p = y * W + x;
+  if (x < 0 || x >= W || p < 0 || p >= N) return;
+  if (dashing) {
+    const d = [0, 1, 2, 3].find(i => NEXT[state.p][i] >= 0 && NEXT[NEXT[state.p][i]][i] === p);
+    return d === undefined ? undefined : input(d);
+  }
+  const d = NEXT[state.p].indexOf(p), m = Engine.monsterAt(state, p);
+  if (d >= 0) input(d);
+  else if (p === state.p) play(WAIT);
+  else if (m) $('tip').textContent = ABOUT[m.t];
+});
+
+// 放到隔天再打開時換成新的一關；玩到一半就不打斷
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && index === TODAY && day !== dayNumber() && !busy && !demo && !$('dlg').open && state.turn === 0) load(TODAY);
+});
+
+load(TODAY);
+if (!save.seen) rules();
+</script>
+</body>
+</html>
