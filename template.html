@@ -42,7 +42,12 @@ header button { width:44px; padding:0; }
 .piece { transition:transform .11s ease-out, opacity .15s; pointer-events:none; }
 .piece svg { width:100%; height:100%; display:block; }
 .piece.gone { opacity:0; }
-.piece .badge { position:absolute; right:2px; top:0; font-size:12px; font-weight:700; line-height:18px; padding:0 5px; border-radius:9px; background:var(--ink); color:var(--bone); }
+.badge { --size:clamp(17px, calc(var(--cell) * .46), 28px); position:absolute; right:-1px; top:-1px; width:var(--size); height:var(--size); font-size:calc(var(--size) * .76); font-weight:700; line-height:calc(var(--size) - 3px); text-align:center; border-radius:50%; border:1.5px solid #fff; background:var(--ink); color:#fff; }
+.badge.soon { background:#ffc933; color:var(--ink); border-color:var(--ink); }
+.badge.attack { background:var(--danger); }
+.piece.stunned svg { opacity:.45; }
+dialog li i { flex:0 0 40px; position:relative; height:24px; font-style:normal; }
+dialog li i .badge { --size:24px; right:8px; top:0; }
 .fx { pointer-events:none; animation:fx .32s ease-out forwards; }
 .fx.hit { background:var(--danger); }
 .fx.good { border:4px solid var(--gold); }
@@ -271,7 +276,15 @@ function load(i) {
 // 訊息暫時蓋住家電說明，下一步就換回來
 function say(text) { $('tip').textContent = text; $('kinds').hidden = !!text; }
 
-function draw(s) {
+// 幾步後會動：1＝下一步。mid 是玩家剛走完、家電還沒動的畫面，當機的那一步要先扣掉
+function countdown(m, mid) {
+  if (m.prep >= 0) return '!';
+  if (m.t === 'archer' && !m.stun) return ''; // 不會走，瞄準時才標示
+  return m.stun + m.cd + 1 - (mid && m.stun ? 1 : 0);
+}
+const badge = n => n === '' ? '' : `<span class="badge${n === '!' ? ' attack' : n === 1 ? ' soon' : ''}">${n}</span>`;
+
+function draw(s, mid = false) {
   place(pieces.hero, s.p);
   pieces.key.classList.toggle('gone', s.key);
   pieces.exit.innerHTML = s.key ? ART.open : ART.exit;
@@ -281,7 +294,8 @@ function draw(s) {
   s.ms.forEach((m, i) => {
     place(pieces.ms[i], m.p);
     pieces.ms[i].classList.toggle('gone', !m.alive);
-    pieces.ms[i].innerHTML = ART[m.t] + (!m.alive ? '' : m.stun ? '<span class="badge">當機</span>' : m.cd && m.prep < 0 ? '<span class="badge">停</span>' : '');
+    pieces.ms[i].classList.toggle('stunned', m.alive && m.stun > 0);
+    pieces.ms[i].innerHTML = ART[m.t] + (m.alive ? badge(countdown(m, mid)) : '');
     Engine.threat(lv, s, m).forEach(p => hot.add(p));
   });
   pieces.cells.forEach((el, p) => { el.classList.toggle('hot', hot.has(p)); el.classList.remove('reach'); });
@@ -328,7 +342,7 @@ async function play(a) {
   const { s, ev } = Engine.step(lv, state, a, (snapshot, events) => { mid = snapshot; midEvents = events; });
   if (a < WAIT && mid.p !== state.p) sound('step');
   else if (a >= DASH && a < FREEZE) sound('dash');
-  draw(mid); effects(midEvents);
+  draw(mid, true); effects(midEvents);
   await wait(110);
   if (mine !== run) return;
   state = s; draw(s); effects(ev);
@@ -406,7 +420,9 @@ function rules() {
   save.seen = true; persist();
   show(`<h2>拿鑰匙，溜出貓門</h2><p>你動一步，家電才動一步。</p><ul>
     ${Object.entries(KINDS).map(([t, k]) => row(ART[t], `<b>${k.name}</b>${k.move}，${k.hit}`, k.range)).join('')}
-    ${row(RED, '下一步打這裡，家電也會壞')}
+    ${row(`<i>${badge(2)}</i>`, '幾步後會動，1 是下一步')}
+    ${row(`<i>${badge('!')}</i>`, '下一步攻擊')}
+    ${row(RED, '攻擊範圍，家電也會壞')}
     ${row(STAIRS, '撞家電，推進來就解決')}</ul>
     <div class="items"><span>${ART.dash}衝兩格</span><span>${ART.freeze}家電全停</span><span>${ART.heart}補血</span></div>
     <div class="stack">${first ? '<button class="primary" data-level="0">先練第 1 關</button><button data-go="today">玩今天的關卡</button>' : '<button class="primary" data-go="close">知道了</button>'}</div>`);
