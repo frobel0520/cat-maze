@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>半夜三點的貓</title>
+<title>Cat Maze</title>
 <meta name="description" content="每天一關的回合制迷宮：橘貓要在家電包圍下拿到鑰匙，溜出貓門。">
 <meta name="theme-color" content="#1b2036">
-<meta property="og:title" content="半夜三點的貓">
+<meta property="og:title" content="Cat Maze">
 <meta property="og:description" content="每天一關的回合制迷宮：家電都活過來了，帶橘貓溜出貓門。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://frobel0520.github.io/cat-maze/">
@@ -218,7 +218,7 @@ function streak(n) {
 function shareText(n) {
   const { log, best, peek } = record(n), days = streak(n);
   const faces = log.slice(0, best.at).slice(-8).map(s => s === 3 ? '😻' : s ? '😺' : '🙀').join('');
-  const lines = [`半夜三點的貓 ${dayLabel(n)}`, `${starText(best.stars)} ${best.steps} 步（AI ${par(dailyLevel(n))} 步）`,
+  const lines = [`Cat Maze ${dayLabel(n)}`, `${starText(best.stars)} ${best.steps} 步（AI ${par(dailyLevel(n))} 步）`,
     `第 ${best.at} 次挑戰 ${faces}${peek !== null && peek < best.at ? ' 🤖看過示範' : ''}`];
   if (days > 1) lines.push(`連續 ${days} 天`);
   if (location.protocol === 'https:') lines.push(location.origin + location.pathname);
